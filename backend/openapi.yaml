@@ -1,0 +1,270 @@
+openapi: 3.0.3
+info:
+  title: Mem-Part API
+  version: 1.0.0
+servers:
+  - url: http://localhost:8080
+tags:
+  - name: Health
+  - name: Auth
+  - name: Video
+  - name: Upload
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: connect.sid
+  schemas:
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+    User:
+      type: object
+      properties:
+        id: { type: string }
+        email: { type: string }
+        created_at: { type: string }
+    VideoJob:
+      type: object
+      properties:
+        id: { type: string }
+        user_id: { type: string, nullable: true }
+        status: { type: string, enum: [queued, running, done, error] }
+        prompt: { type: string, nullable: true }
+        language: { type: string, nullable: true }
+        duration_sec: { type: integer, nullable: true }
+        story: { type: string, nullable: true }
+        url: { type: string, nullable: true }
+        error: { type: string, nullable: true }
+        created_at: { type: string }
+        started_at: { type: string, nullable: true }
+        finished_at: { type: string, nullable: true }
+paths:
+  /health:
+    get:
+      tags: [Health]
+      summary: Health check
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      summary: Register and create session cookie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, example: test@example.com }
+                password: { type: string, example: "secret123" }
+      responses:
+        "201":
+          description: Created
+          headers:
+            Set-Cookie:
+              description: Session cookie
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: "#/components/schemas/User" }
+        "409":
+          description: Email taken
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Login and create session cookie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string }
+                password: { type: string }
+      responses:
+        "200":
+          description: OK
+          headers:
+            Set-Cookie:
+              description: Session cookie
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: "#/components/schemas/User" }
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Logout (destroy session)
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+
+  /api/me:
+    get:
+      tags: [Auth]
+      summary: Get current user (if logged in)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    oneOf:
+                      - $ref: "#/components/schemas/User"
+                      - type: "null"
+
+  /api/video:
+    post:
+      tags: [Video]
+      summary: Generate scary story, video, voice and return job
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                prompt: { type: string }
+                language: { type: string, enum: [ru, en], default: ru }
+                durationSec: { type: integer, default: 20 }
+                wait: { type: boolean, default: false }
+      responses:
+        "202":
+          description: Accepted (poll later)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  status: { type: string }
+                  poll: { type: string }
+        "200":
+          description: Completed (when wait=true)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VideoJob" }
+        "401":
+          description: Unauthorized
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/video/{id}:
+    get:
+      tags: [Video]
+      summary: Get job status
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/VideoJob" }
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/videos:
+    get:
+      tags: [Video]
+      summary: List latest jobs for current user
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/VideoJob" }
+
+  /api/upload/youtube:
+    post:
+      tags: [Upload]
+      summary: Upload video to YouTube Shorts (OAuth-based, stub)
+      description: >
+        Cookie/password automation is intentionally not supported. Implement using YouTube Data API + OAuth 2.0.
+      security:
+        - cookieAuth: []
+      responses:
+        "501":
+          description: Not implemented
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /api/upload/tiktok:
+    post:
+      tags: [Upload]
+      summary: Upload video to TikTok (OAuth-based, stub)
+      description: >
+        Cookie/password automation is intentionally not supported. Implement using TikTok Upload API + OAuth.
+      security:
+        - cookieAuth: []
+      responses:
+        "501":
+          description: Not implemented
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
